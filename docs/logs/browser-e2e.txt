@@ -1,0 +1,28 @@
+LOADED Edge eicflcicdcgmegbmeikjmleadkhefooo SW chrome-extension://eicflcicdcgmegbmeikjmleadkhefooo/background.js
+OK shadow host: open shadowRoot, mode=open, light DOM пуст, display block
+OK виджет: 267 слов · ≈2 мин · 5 заголовков · 2 внешние ссылки · 2 img без alt
+OK GET_STATS через шину: {"title":"Дизайн, который говорит: интерфейс без лишних слов — Поле зрения","hostname":"localhost","wordCount":267,"readingTimeMin":2,"headingsCount":5,"linksCount":3,"externalLinksCount":2,"imagesWithoutAlt":2}
+OK widget→page: 5 заголовков outline 2px solid #2563eb; геометрия не изменилась; GET_STATS.highlightHeadings=true
+OK подсветка img без alt: 2 изображения outline 3px solid #dc2626, img с alt не тронут
+OK снятие из виджета: outline удалён, исходные стили восстановлены
+OK свернуть: компактная плашка width=207.0, тело скрыто, кнопка «Развернуть ⌄»
+OK развернуть обратно
+OK TOGGLE_WIDGET: host display none→block, GET_STATS сообщает widgetVisible false/true
+OK SAVE_DOMAIN_NOTE: статус «Сохранено», domainNotes.localhost.text и updatedAt=2026-12-16T16:57:14.951Z в chrome.storage.local
+OK при reload content script запросил GET_DOMAIN_NOTE у background и подставил заметку в textarea
+OK тёмный сайт с *!important/button/input: кнопка сайта осталась жёлтой 24px/red4px; кнопка виджета #173b33 0px 12px; textarea rgb(248, 250, 242) (не yellow); панель rgb(255, 253, 248) "Segoe UI"
+OK popup открыт как неактивная вкладка расширения: активная вкладка сайта; stats 267/2 мин/5/2/2; controls synchronized false/false/visible
+OK popup→content SET_HIGHLIGHT headings true: чекбокс В ШАДОУ тоже checked, 5 заголовков обведены синим
+OK popup→content SET_HIGHLIGHT images true: чекбокс виджета checked, 2 img без alt красные
+OK widget→popup: сняли img в виджете; заново открытый popup показывает headings=true, images=false (без рассинхрона)
+OK popup «Скрыть виджет»: host display none, aria-pressed=false, подпись «Показать виджет на странице», состояние «скрыт»
+OK popup «Показать виджет»: host снова видим
+OK GET_ALL_NOTES через popup: 4 домена, порядок: example.com, en.wikipedia.org, developer.mozilla.org, localhost
+OK after save widget → storage.onChanged popup live refresh: localhost первая, счётчик 4
+SHOT popup-site-raw {"w":390,"h":600,"sw":390,"sh":600} notes 4
+SHOT pagelens-site-final
+OK удаление заметки из popup: background удалил localhost (осталось 3), SYNC_NOTE мгновенно очистил textarea в открытом виджете, статус «Заметка удалена»
+OPEN_NOTE new tab URL: https://example.com/
+OK СИСТЕМНАЯ edge://extensions: visible=true «На этой странице инспектор недоступен», controls скрыты, список 3 заметки остаётся, pageerror=0 consoleerror=0
+SHOT popup-system-raw {"w":390,"h":600,"sw":390,"sh":600}
+ALL_PAGE_LENS_E2E_PASSED

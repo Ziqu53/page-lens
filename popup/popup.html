@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page Lens</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">◉</span>
+      <div><strong>Page Lens</strong><span>ПУЛЬТ АНАЛИЗА СТРАНИЦЫ</span></div>
+    </div>
+    <span class="live-pill"><i></i>MV3 · live</span>
+  </header>
+
+  <main>
+    <section id="pageCard" class="page-card" aria-label="Статистика активной страницы">
+      <div class="page-meta">
+        <span id="siteDomain" class="domain">—</span>
+        <span id="connectionBadge" class="connection">подключение…</span>
+      </div>
+      <h1 id="pageTitle">Проверяем активную вкладку…</h1>
+      <div id="statsRow" class="stats-row" aria-label="Метрики страницы">
+        <div class="metric"><strong id="statWords">—</strong><span>слов</span></div>
+        <div class="metric"><strong id="statReading">—</strong><span>чтение</span></div>
+        <div class="metric"><strong id="statHeadings">—</strong><span>заголовков</span></div>
+        <div class="metric"><strong id="statExternal">—</strong><span>внешних</span></div>
+        <div class="metric metric-warn"><strong id="statImages">—</strong><span>без alt</span></div>
+      </div>
+      <p id="linksNote" class="links-note">Всего ссылок: —</p>
+    </section>
+
+    <section id="controls" class="controls" aria-label="Управление виджетом">
+      <button id="toggleWidget" class="control control-wide" type="button" aria-pressed="true">
+        <span class="control-icon">◉</span><span class="control-copy"><strong>Скрыть виджет на странице</strong><small>Shadow DOM · :host { all: initial }</small></span><span class="control-state" id="widgetState">видим</span>
+      </button>
+      <button id="toggleHeadings" class="control" type="button" aria-pressed="false">
+        <span class="control-glyph blue">H<sub>1–3</sub></span><span class="control-copy"><strong>Заголовки</strong><small>рамка #2563eb</small></span><span class="check" aria-hidden="true">✓</span>
+      </button>
+      <button id="toggleImages" class="control" type="button" aria-pressed="false">
+        <span class="control-glyph red">img</span><span class="control-copy"><strong>Без alt</strong><small>рамка #dc2626</small></span><span class="check" aria-hidden="true">✓</span>
+      </button>
+    </section>
+
+    <div id="unavailable" class="unavailable" role="status" hidden>
+      <span class="unavailable-icon" aria-hidden="true">⊘</span>
+      <div><strong>На этой странице инспектор недоступен</strong><p>Content Script не внедряется на системные страницы браузера, chrome-extension:// и Chrome Web Store. Откройте обычный сайт и повторите.</p></div>
+    </div>
+
+    <section id="notesSection" class="notes-section" aria-label="Сохранённые заметки">
+      <div class="section-head"><h2>Заметки по доменам</h2><span id="notesCount" class="count-pill">0</span></div>
+      <div id="notesList" class="notes-list"></div>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
