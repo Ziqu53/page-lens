@@ -1,25 +1,40 @@
-# Page Lens — Content Scripts, Shadow DOM и Message Passing в Chrome MV3
+# Page Lens · Анализ страниц и заметки
 
-Практическая работа №4.5. Расширение внедряет на обычные веб-страницы плавающий сворачиваемый виджет в **Shadow DOM (open)**, анализирует структуру страницы, подсвечивает заголовки и изображения без `alt`, а заметки по доменам хранит через **Service Worker** и `chrome.storage.local`. Чистые HTML/CSS/JS, без сборки, npm-зависимостей и `innerHTML` для пользовательских данных.
+Расширение Chromium Manifest V3 подсчитывает слова, заголовки и ссылки, показывает время чтения и выделяет изображения без описания. Заметки хранятся локально по доменам. Сборка и сторонние библиотеки не нужны.
 
-**Проверено в Microsoft Edge 159 (Chromium):** загрузка unpacked, реальный headed-запуск с docked DevTools Elements, полный E2E через шину сообщений на светлой и тёмной страницах.
+[Отчёт](docs/REPORT.pdf) · [Окно расширения](docs/screenshots/05-popup.png) · [Служебная страница](docs/screenshots/06-unavailable.png) · [Исходный проект](https://github.com/oen23/8888/tree/dbf9982)
+
+![Виджет на демонстрационной странице](docs/screenshots/04-widget.png)
+
+## Что изменилось
+
+- Виджет получил тёмную тему и переключатели подсветки. Заметку можно сохранить кнопкой или сочетанием Ctrl+Enter (на Mac — Cmd+Enter).
+- Кнопка «Обновить» пересчитывает статистику активной вкладки, в том числе после изменения страницы.
+- В окне расширения можно искать по домену или тексту заметки. Права доступа расширения остались прежними.
+
+## Проверка обновлённого интерфейса
+
+В тестовом профиле Edge при открытии локальной статьи «Свет у горного озера» Page Lens показал 267 слов, 2 минуты чтения, 5 заголовков и 3 ссылки, из них 2 внешние. Два изображения намеренно оставлены без непустого описания для проверки подсветки. После добавления тестового заголовка кнопка обновления показала 6 заголовков.
+
+Проверены сворачивание, скрытие и восстановление виджета, обе подсветки, сохранение и удаление заметки, её поиск и отображение списка при недоступном инспекторе. Скриншоты 04–06 относятся к новой версии, 01–03 и исходные логи сохранены для сравнения.
 
 ## Установка и запуск
 
-1. `edge://extensions` или `chrome://extensions` → включить **Режим разработчика** → **Загрузить распакованное расширение** → папка `page-lens-ext`.
-2. Открыть `http://` или `https://` сайт, например `https://en.wikipedia.org/wiki/Web_components` или локальную демо-страницу из отчёта. В правом нижнем углу появится Page Lens.
-3. Для popup нажать иконку расширения на панели инструментов (при необходимости закрепить через пазл «Расширения»).
-4. После изменения кода нажать «Обновить» на карточке расширения и **F5 на открытой вкладке сайта**: иначе старый Content Script получит `Extension context invalidated`.
+1. Распакуйте ZIP-архив. На странице `edge://extensions` или `chrome://extensions` включите **режим разработчика**. Нажмите **«Загрузить распакованное расширение»** и выберите папку, в корне которой находится `manifest.json`.
+2. Откройте обычный сайт по HTTP или HTTPS. Если установлен Python, для примера из проекта можно запустить в распакованной папке локальный сервер командой `python -m http.server 8766 --bind 127.0.0.1` и перейти на `http://127.0.0.1:8766/demo/index.html`. В правом нижнем углу появится Page Lens.
+3. Нажмите значок расширения на панели инструментов, чтобы открыть окно со статистикой и поиском заметок. Значок можно закрепить через меню «Расширения».
+4. После изменения кода нажмите «Обновить» на карточке расширения и **F5 на открытой вкладке сайта**: иначе старый Content Script получит `Extension context invalidated`.
 
 ## Структура
 
 ```text
-page-lens-ext/
-├── manifest.json              # MV3; permissions: storage, activeTab; content_scripts http/https; SW module
-├── background.js              # Service Worker: заметки по доменам; синхронный onMessage + return true
-├── content/content.js         # collectPageStats(), Shadow DOM виджет, подсветки, onMessage, заметки
-├── popup/popup.html, popup.css, popup.js  # статистика, управление, список заметок, try/catch
-├── icons/icon.png + icon16/48/128.png
+./
+├── manifest.json              # MV3; storage, activeTab; HTTP/HTTPS; SW module
+├── background.js              # заметки по доменам, onMessage, return true
+├── content/content.js         # collectPageStats(), Shadow DOM, подсветки, заметки
+├── popup/                     # popup.html, popup.css, popup.js
+├── demo/index.html            # демонстрационная страница
+├── icons/                     # значки расширения
 └── docs/screenshots, docs/logs, docs/REPORT.md, docs/REPORT.pdf
 ```
 
@@ -27,7 +42,7 @@ page-lens-ext/
 
 `manifest.json`: `content_scripts[{matches:["https://*/*","http://*/*"], js:["content/content.js"], run_at:"document_idle"}]`. Скрипт запускается после построения DOM, на `edge://`, `chrome://`, `chrome-extension://` и Chrome Web Store не внедряется. Разрешения только `storage` и `activeTab`; `tabs` не запрашивается.
 
-`collectPageStats()` возвращает:
+Поля ответа `collectPageStats()` и значения на статье «Поле зрения» в исходной проверке:
 
 | Поле | Как считается |
 |---|---|
@@ -40,17 +55,19 @@ page-lens-ext/
 | `externalLinksCount` | ссылки с `http:`/`https:`, у которых `URL.hostname !== location.hostname` — 2 (MDN и Wikipedia); внутренняя относительная ссылка не считается |
 | `imagesWithoutAlt` | `img`, у которого нет атрибута `alt` **или** `alt.trim()===""` — 2; картинка с непустым `alt` не считается |
 
-Фактический ответ Content Script на демо-странице:
+Ответ Content Script на исходной тестовой странице:
 ```json
 {"title":"Дизайн, который говорит: интерфейс без лишних слов — Поле зрения","hostname":"localhost","wordCount":267,"readingTimeMin":2,"headingsCount":5,"linksCount":3,"externalLinksCount":2,"imagesWithoutAlt":2}
 ```
 
 ## Часть 2. Изолированный виджет Shadow DOM
 
+В обновлённой версии Page Lens на большом экране панель занимает 310 пикселей по ширине. На тёмно-синем фоне выделены метрики, два флажка подсветки и поле заметки для текущего домена. Панель можно свернуть, оставив доступной кнопку разворачивания.
+
 - `#page-lens-host` — единственный добавленный элемент в `document.body` (без детей в light DOM). `host.attachShadow({mode:"open"})`, внутри — статический `<style>` и собранное через `document.createElement` дерево. В Elements виден `▼ div#page-lens-host → ▼ #shadow-root (open)`.
-- `:host { all: initial; position:fixed; right:18px; bottom:18px; z-index:2147483647; display:block; font-family:…; font-size:13px; line-height:1.35; color:… }`. Наследуемые свойства дополнительно помечены `!important`: тёмный сайт в тесте задаёт `* { font-size:10px!important; color:white!important; font-family:"Comic Sans MS"!important; line-height:1.9!important }`, но панель остаётся `rgb(255,253,248)` и `"Segoe UI"`, а кнопка виджета — `#173b33` с компактным padding. Кнопка самого сайта при этом остаётся жёлтой, 24px, red 4px — стили shadow не протекают наружу.
-- Шапка: логотип-линза, **Page Lens**, кнопка **«Свернуть ⌃» / «Развернуть ⌄»**. В свёрнутом виде `panel[data-collapsed=true]` шириной ~207px (вместо 310), тело скрыто, остаётся компактная плашка.
-- Блок статистики: `localhost` + пилюля `≈ 2 мин чтения`; карточки **267 слов**, **5 заголовков H1–H3**, **2 внешних ссылок**, **2 картинок без alt** (последняя выделена красным акцентом); строка «Всего ссылок: 3 · слов: 267». Актуальные значения пересчитываются при `GET_STATS`, `Обновить` реализовано как повторный `updateStats()` через открытие/обновление страницы и popup.
+- `:host { all: initial; position:fixed; right:18px; bottom:18px; z-index:2147483647; display:block; font-family:…; font-size:13px; line-height:1.35; color:… }`. Наследуемые свойства дополнительно помечены `!important`. **В исходном запуске** тёмный сайт задавал `* { font-size:10px!important; color:white!important; font-family:"Comic Sans MS"!important; line-height:1.9!important }`, но исходная панель сохраняла `rgb(255,253,248)` и `"Segoe UI"`, а исходная кнопка виджета — `#173b33` с компактным padding. Кнопка самого сайта при этом оставалась жёлтой, 24px, red 4px — стили shadow не протекают наружу.
+- Шапка: логотип-линза, **Page Lens**, кнопка **«Свернуть ⌃» / «Развернуть ⌄»**. В свёрнутом виде `panel[data-collapsed=true]` занимает ширину заголовка, тело скрыто, остаётся компактная плашка.
+- Блок статистики в исходном запуске: `localhost` и метка `≈ 2 мин чтения`; карточки **267 слов**, **5 заголовков H1–H3**, **2 внешние ссылки**, **2 картинки без alt** (последняя выделена красным акцентом); строка «Всего ссылок: 3 · слов: 267». Сообщение `GET_STATS` запускает новый подсчёт. Обновить статистику можно кнопкой во всплывающем окне.
 - Два `input[type=checkbox]`: **«Подсветить заголовки (H1–H3)»** — каждому `h1,h2,h3` inline `outline:2px solid #2563eb!important; outline-offset:3px!important`; **«Показать img без alt»** — красный `outline:3px solid #dc2626!important`. Исходные inline `outline`/`outline-offset` сохраняются в `WeakMap` и восстанавливаются. `outline` не влияет на `getBoundingClientRect` — размеры до/после совпали. Картинка с непустым `alt` не тронута.
 - Быстрая заметка: `<textarea id="domainNote" maxlength="5000">` с подписью **«Заметка для localhost»**, кнопка **«Сохранить»**. При вводе статус «Есть несохранённые изменения», при сохранении — «Сохраняется…» → **«Сохранено»**, при пустом тексте — «Заметка удалена». Ошибки показываются в `#noteStatus`, не всплывают необработанными исключениями.
 - Безопасный рендер: заголовок/домен/текст заметки и прочие данные страницы записываются только через `textContent`/`value`; `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `eval` не используются.
@@ -64,7 +81,7 @@ page-lens-ext/
 | content → background | `chrome.runtime.sendMessage` | `GET_DOMAIN_NOTE`, `SAVE_DOMAIN_NOTE` |
 | popup → background | `chrome.runtime.sendMessage` | `GET_ALL_NOTES`, `SAVE_DOMAIN_NOTE` (удаление), `GET_DOMAIN_NOTE` при необходимости |
 | popup → content активной вкладки | `chrome.tabs.sendMessage(tab.id, …)` | `GET_STATS`, `TOGGLE_WIDGET`, `SET_HIGHLIGHT`, `SYNC_NOTE` |
-| background → content | через `chrome.tabs.sendMessage` в popup-сценарии `SYNC_NOTE` инициируется popup после удаления | очистка textarea |
+| popup → content после удаления | `chrome.tabs.sendMessage` | `SYNC_NOTE` очищает поле заметки |
 
 ### `background.js`
 
@@ -82,7 +99,9 @@ page-lens-ext/
 - Кнопка «Сохранить» шлёт `SAVE_DOMAIN_NOTE`, обновляет значение из ответа и пишет статус внутри виджета. Реальный E2E подтвердил запись в `chrome.storage.local.domainNotes.localhost` с `updatedAt`.
 - `chrome.runtime.onMessage.addListener` в content синхронный: `GET_STATS` → `{ok:true, stats: collectPageStats(), widgetVisible, collapsed, highlightHeadings, highlightImages}`; `TOGGLE_WIDGET` инвертирует/устанавливает видимость Shadow Host (`display:none/block !important`), возвращает новое состояние; `SET_HIGHLIGHT {target:'headings'|'images', enabled}` переключает подсветку и возвращает состояние; `SYNC_NOTE {hostname,note}` для совпавшего домена мгновенно очищает/обновляет textarea и статус.
 
-### `popup/`
+### Всплывающее окно — `popup/`
+
+В окне размером 390×600 пикселей кнопка «Обновить» запрашивает статистику активной страницы. Поиск находит заметки по домену или тексту. Числа и результаты сценариев ниже относятся к исходному запуску.
 
 - При открытии: `chrome.tabs.query({active:true,currentWindow:true})` → `chrome.tabs.sendMessage(tab.id,{type:"GET_STATS"})`. Показывает домен, заголовок, метрики: **267 слов, 2 мин, 5 заголовков, 2 внешних, 2 без alt**, всего ссылок 3; блок управления и заметки.
 - `SET_HIGHLIGHT` кнопки «Заголовки» и «Без alt» с `aria-pressed`: из popup включают подсветку на странице и синхронно ставят `checked` у чекбоксов внутри Shadow DOM. Обратный тест: сняли галочку `img без alt` в виджете → закрыли и заново открыли popup → `headings=true, images=false`. 
@@ -91,23 +110,37 @@ page-lens-ext/
 - Удаление в popup: `SAVE_DOMAIN_NOTE {hostname,text:""}` → background удаляет запись; если домен совпадает с активной вкладкой, popup шлёт `tabs.sendMessage(tab.id,{type:"SYNC_NOTE",payload:{hostname,note:""}})` в `try/catch`; textarea открытого виджета мгновенно очистилась, статус «Заметка удалена». 
 - **Системные вкладки:** отправка в `chrome.tabs.sendMessage` обёрнута в `try/catch` (внутренний около `GET_STATS`, внешний около `tabs.query`), ожидаемое исключение не выводится в консоль. Вместо падения показывается `#unavailable`: «**На этой странице инспектор недоступен**», пояснение про Content Script и Chrome Web Store, метрики `—`, контролы скрыты, список сохранённых заметок остаётся доступным. Проверено на `edge://extensions`: `pageerror=0`, необработанных `console.error=0`; заметок 3.
 
-## Изоляция JS-миров и CSS — фактические результаты
+## Изоляция JavaScript и CSS при исходном запуске
 
 - **Isolated World:** код content script не делит глобальные переменные со скриптами сайта, но работает с тем же DOM. В E2E page DOM видит `#page-lens-host` и `host.shadowRoot.mode === "open"`; при этом страница не может вызвать функции content script (они в замыкании IIFE) и не может читать `chrome.storage` — это доступно только расширению.
 - **Светлая статья:** виджет выглядит аккуратно, заголовки обведены синим, у двух `img` без alt — красная рамка 3px, `img` с `alt` не тронут.
 - **Тёмная лаборатория (`dark.html`):** глобально `*{font-size:10px!important;color:#f8fafc!important;font-family:"Comic Sans MS"!important;line-height:1.9!important} button{padding:24px!important;background:#ffbd2e!important;border:4px solid red!important} input,textarea{background:yellow!important;border:3px dashed hotpink!important}`. Кнопка сайта осталась жёлтой/24px/red4, а виджет: панель `rgb(255,253,248)`, `"Segoe UI"`, кнопка `rgb(23,59,51)`, textarea `rgb(248,250,242)` — не жёлтая. Значит, CSS сайта не проникает в Shadow Root; `:host{all:initial}` + важные inherited-свойства защищают от наследования. Доп. снимок `docs/screenshots/dark-isolation.png`.
 
-## Фактические проверки
+## Проверки исходного запуска
 
 `node --check` для `content/content.js`, `background.js`, `popup/popup.js` — без синтаксических ошибок. Полный лог **`docs/logs/browser-e2e.txt`**, итог **`ALL_PAGE_LENS_E2E_PASSED`**: реальный Edge 159, unpacked-расширение `eicflcicdcgmegbmeikjmleadkhefooo`, профиль вне репозитория.
 
 Проверено: загрузка и `open shadowRoot`; точные метрики 267/2/5/3/2/2; `GET_STATS`; включение/снятие обеих подсветок из виджета с проверкой computed CSS и неизменности геометрии; сворачивание/разворачивание (310→207px); `TOGGLE_WIDGET` с `display:none/block` и состоянием в `GET_STATS`; сохранение заметки, запись `text/updatedAt`, перезагрузка страницы и автозагрузка заметки; агрессивный тёмный CSS; popup: все метрики и `aria-pressed`; popup→content headings/images; content→popup обратная синхронизация; скрытие/показ виджета; `GET_ALL_NOTES` — 4 домена; живое обновление списка после сохранения в виджете; удаление заметки из popup → `SYNC_NOTE` очищает textarea; «Перейти ↗» открывает `https://example.com/`; системная `edge://extensions` → недоступный инспектор, 3 заметки в списке, нулевые ошибки.
 
-### Скриншоты (`docs/screenshots/`)
+## Скриншоты расширения
+
+### Обновлённый интерфейс
+
+- `docs/screenshots/04-widget.png` — тёмная панель анализа на демонстрационной странице.
+- `docs/screenshots/05-popup.png` — статистика активной вкладки и поиск по заметкам.
+- `docs/screenshots/06-unavailable.png` — инспектор недоступен на системной вкладке.
+
+### Исходные снимки из `docs/screenshots/`
 
 1. **`01-widget-shadow-dom.png`** — реальный снимок экрана Windows, headed Edge 159: светлая веб-страница «Поле зрения» с плавающим виджетом Page Lens, оба переключателя включены, заголовок H1 обведён синим `outline`, внизу справа заполненная заметка со статусом «Сохранено». Справа открыта панель **DevTools → Элементы**: дерево `▼ div#page-lens-host` → `▼ #shadow-root (open)`, ниже в Styles виден `:host { all: initial; … }`. Панель развёрнута, overlay выделения снят, консольных ошибок нет.
 2. **`02-popup-over-site.png`** — информативный композит: фон — реальный снимок той же страницы из E2E (синие заголовки, красные img без alt, виджет с обеими галочками), поверх в правой части — настоящий UI popup 390×600, отрендеренный Edge как Extension Page в фоновой вкладке при активной вкладке сайта. Видны заголовок страницы, статистика **267 / 2 мин / 5 / 2 / 2**, активные синхронизированные переключатели обеих подсветок, список из 4 заметок (localhost, example.com, en.wikipedia.org, developer.mozilla.org) с кнопками перехода и удаления. Исходник popup отдельно: `popup-site.png`.
 3. **`03-popup-system.png`** — настоящий UI popup 390×600 в состоянии активной системной вкладки `edge://extensions`: тёмная карточка «системная страница / нет доступа / Инспектор страницы недоступен», блок с формулировкой **«На этой странице инспектор недоступен»**, метрики `—`, контролы скрыты, ниже по-прежнему доступен список из 3 сохранённых заметок. Необработанных ошибок нет.
+
+## Примечания к исходной проверке
+
+- В качестве Chromium-браузера использован установленный Microsoft Edge 159: Google Chrome 158 в автоматизации игнорирует `--load-extension`, а Edge — тот же Chromium с теми же `chrome.*` API. В Chrome расширение загружается вручную как unpacked.
+- Исходная статья «Поле зрения» и `dark.html` — локальные тестовые страницы (`_source/page-lens-demo`, вне репозитория); приложение проверялось на обычных `http://localhost:8766`. Сетевые внешние ссылки MDN/Wikipedia считаются по href, но для офлайн-повторяемости сам анализ выполнялся на локальных страницах. Добавленная в этот проект страница `demo/index.html` служит отдельным примером. Показатели зависят от содержимого открытой страницы.
+- Скриншот 01 — единый настоящий снимок экрана Windows. Скриншоты 02 (наложение popup на снимок сайта) и 03 (сам popup) — реальные Extension Pages Edge 390×600 из автоматизированного E2E; в 02 они скомпонованы в один кадр для наглядности, исходник popup — `popup-site.png`.
 
 ## Ответы на вопросы самопроверки
 
@@ -118,9 +151,3 @@ page-lens-ext/
 5. `chrome.runtime.sendMessage(message)` — отправка **внутри расширения**: всем его контекстам (background SW, popup, опционально content scripts? runtime — extension pages), доставляется обработчикам `chrome.runtime.onMessage`; используется для заметок background и запроса popup→background. `chrome.tabs.sendMessage(tabId,message)` — адресно в **контент конкретной вкладки**; доставляется `chrome.runtime.onMessage` content script этой вкладки, возвращает ответ через Promise/колбэк. Вкладку на системном URL нельзя адресовать — content script там не внедрён.
 6. Content scripts внедряются только по `matches` манифеста (`http/https`); браузер не даёт расширению внедриться в защищённые `chrome://`, `edge://`, `chrome-extension://` и Chrome Web Store. `tabs.sendMessage` на такую вкладку отклоняется ошибкой `Could not establish connection. Receiving end does not exist.` / `The message port closed…`. Правильно: `await chrome.tabs.sendMessage` в `try/catch`, не логировать это как необработанную ошибку, показать пользователю понятное состояние «На этой странице инспектор недоступен», не пытаться спамить повторными запросами; заметки, не зависящие от DOM, продолжать показывать.
 
-## Ограничения и примечания
-
-- В качестве Chromium-браузера использован установленный Microsoft Edge 159: Google Chrome 158 в автоматизации игнорирует `--load-extension`, а Edge — тот же Chromium с теми же `chrome.*` API. В Chrome расширение загружается вручную как unpacked.
-- Демо-сайт «Поле зрения» и `dark.html` — локальные тестовые сайты (`_source/page-lens-demo`, вне репозитория); приложение проверялось на обычных `http://localhost:8766`. Сетевые внешние ссылки MDN/Wikipedia считаются по href, но для офлайн-повторяемости сам анализ выполнялся на локальных страницах. Виджет не требует сети и работает на любом `http/https` сайте.
-- Скриншот 01 — единый настоящий снимок экрана Windows. Скриншоты 02 (наложение popup на снимок сайта) и 03 (сам popup) — реальные Extension Pages Edge 390×600 из автоматизированного E2E; в 02 они скомпонованы в один кадр для наглядности, исходник popup — `popup-site.png`.
-- GitHub: подготовлен локальный репозиторий и архив; удалённая публикация не выполнялась, так как GitHub-аккаунт/авторизация не предоставлены. Для публикации: создать пустой repo, `git remote add origin <url>`, `git push -u origin main`.

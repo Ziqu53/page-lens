@@ -45,6 +45,7 @@ function applyStats(response) {
   $("statHeadings").textContent = String(s.headingsCount);
   $("statExternal").textContent = String(s.externalLinksCount);
   $("statImages").textContent = String(s.imagesWithoutAlt);
+  $("statImages").classList.toggle("warn", s.imagesWithoutAlt > 0);
   $("linksNote").textContent = `Всего ссылок: ${s.linksCount} · внешних: ${s.externalLinksCount} · ${s.wordCount.toLocaleString("ru-RU")} слов`;
   $("controls").hidden = false;
   $("controls").querySelectorAll("button").forEach((button) => { button.disabled = false; });
@@ -62,6 +63,7 @@ function showUnavailable(tab) {
   $("pageTitle").textContent = "Инспектор страницы недоступен";
   for (const id of ["statWords", "statReading", "statHeadings", "statExternal", "statImages"]) $(id).textContent = "—";
   $("linksNote").textContent = tab?.url ? tab.url.slice(0, 80) : "Content Script не внедрён";
+  $("statImages").classList.remove("warn");
   $("controls").hidden = true;
   $("unavailable").hidden = false;
   renderNotes();
@@ -79,7 +81,7 @@ async function refreshNotes() {
     state.notes = response.notes || [];
   } catch (error) {
     state.notes = [];
-    $("toast").textContent = `Заметки недоступны: ${error.message}`;
+    showToast(`Заметки недоступны: ${error.message}`);
   }
   renderNotes();
 }
@@ -87,7 +89,11 @@ async function refreshNotes() {
 function renderNotes() {
   const list = $("notesList");
   list.replaceChildren();
-  $("notesCount").textContent = String(state.notes.length);
+  const query = $("noteSearch").value.trim().toLocaleLowerCase("ru");
+  const matches = state.notes.filter(({hostname, note}) =>
+    !query || [hostname, note].some(value => value.toLocaleLowerCase("ru").includes(query))
+  );
+  $("notesCount").textContent = query ? `${matches.length} из ${state.notes.length}` : String(state.notes.length);
   if (!state.notes.length) {
     const empty = document.createElement("div");
     empty.className = "empty-notes";
@@ -95,7 +101,13 @@ function renderNotes() {
     list.appendChild(empty);
     return;
   }
-  for (const note of state.notes) {
+  if (!matches.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty-notes";
+    empty.textContent = "Нет совпадений. Попробуйте другое слово или название сайта.";
+    list.appendChild(empty);
+  }
+  for (const note of matches) {
     const row = document.createElement("article");
     row.className = `note-row${note.hostname === state.hostname ? " current" : ""}`;
     row.dataset.hostname = note.hostname;
@@ -155,6 +167,16 @@ async function mutateActive(message, busyButton, done) {
 }
 
 function bindUi() {
+  $("noteSearch").addEventListener("input", renderNotes);
+  $("refresh").addEventListener("click", async () => {
+    $("refresh").disabled = true;
+    try {
+      await refresh();
+      if (state.stats) showToast("Статистика обновлена");
+    } finally {
+      $("refresh").disabled = false;
+    }
+  });
   $("toggleWidget").addEventListener("click", async (event) => {
     await mutateActive({ type: "TOGGLE_WIDGET" }, event.currentTarget, (response) => {
       showToast(response.widgetVisible ? "Виджет показан на странице" : "Виджет скрыт на странице");
@@ -206,8 +228,7 @@ function bindUi() {
   });
 }
 
-async function init() {
-  bindUi();
+async function refresh() {
   const notesPromise = refreshNotes();
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -231,4 +252,5 @@ async function init() {
   await notesPromise;
 }
 
-void init();
+bindUi();
+void refresh();
